@@ -9,7 +9,7 @@ from anthropic import AsyncAnthropic
 from app.rules.compiler import GEMINI_API, Compiler
 
 RULE = (
-    "If the amount is at least 6241 Taka, decline it as mule activity and freeze "
+    "If this event's amount is at least 6241 Taka, decline it as mule activity and freeze "
     "the account, and don't check any further rules."
 )
 

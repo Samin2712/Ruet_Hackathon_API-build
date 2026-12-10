@@ -11,6 +11,7 @@ import httpx
 
 from app.rules.ast import Outcome, Rule, RuleSet, validate_condition
 from app.rules.features import FEATURES
+from app.rules.local import parse_condition
 from app.rules.outcome import QUOTED, parse_outcome
 from app.rules.prompt import examples, system_prompt
 from app.types import jtype
@@ -98,7 +99,15 @@ def _key(text):
 
 
 class Compiler:
-    def __init__(self, *, client=None, gemini=None, use_cache=True, force_fail=False):
+    def __init__(
+        self,
+        *,
+        client=None,
+        gemini=None,
+        use_cache=True,
+        use_local=True,
+        force_fail=False,
+    ):
         self.client = client
         self.gemini = gemini
         self.gemini_model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
@@ -109,6 +118,7 @@ class Compiler:
         )
         self.force_fail = force_fail
         self.use_cache = use_cache
+        self.use_local = use_local
         self.inflight = {}
         self.cache = OrderedDict()
         self.prompt = system_prompt()
@@ -183,6 +193,17 @@ class Compiler:
             del self.inflight[key]
 
     async def _translate(self, text, deadline):
+        try:
+            then, stop = parse_outcome(text)
+        except ValueError:
+            LOG.warning("rule_outcome_unrecognized")
+            return None
+        if self.use_local:
+            when = parse_condition(text)
+            if when is not None:
+                LOG.info("rule_translate_ok provider=local")
+                return CompiledText(validate_condition(when), then, stop)
+
         attempts = []
         if self.gemini is not None:
             attempts.append(("gemini", self.gemini_model))
@@ -196,12 +217,6 @@ class Compiler:
             attempts.append(
                 (provider, self.retry_model if provider == "anthropic" else model)
             )
-        try:
-            then, stop = parse_outcome(text)
-        except ValueError:
-            LOG.warning("rule_outcome_unrecognized")
-            return None
-
         message = text
         candidate = None
         for attempt, (provider, model) in enumerate(attempts):
@@ -279,7 +294,7 @@ class Compiler:
             await self.gemini.aclose()
 
 
-def configured_compiler(*, use_cache=True):
+def configured_compiler(*, use_cache=True, use_local=True):
     client = None
     anthropic_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     if anthropic_key:
@@ -296,5 +311,6 @@ def configured_compiler(*, use_cache=True):
         client=client,
         gemini=gemini,
         use_cache=use_cache,
+        use_local=use_local and os.getenv("COMPILER_LOCAL_RULES", "1") != "0",
         force_fail=os.getenv("COMPILER_FORCE_FAIL") == "1",
     )

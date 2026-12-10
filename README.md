@@ -16,7 +16,7 @@ python -m pip install -r requirements-dev.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --timeout-keep-alive 30
 ```
 
-Set `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or both in the environment before starting Uvicorn. The compiler tries Gemini first when both keys are configured and falls back to Anthropic on a failed translation within the same four-second budget. Night 0 and the bundled scenarios run offline. See [.env.example](.env.example) for model settings.
+Night Watch checks its cache, then tries a local parser for exact wording patterns such as amount comparisons, rail and memo tests, and explicit two-part conditions. For other wording, set `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or both. Gemini runs first when both keys are configured, with Anthropic available within the same four-second compile budget. Night 0 and the bundled scenarios run offline. See [.env.example](.env.example) for settings.
 
 ## API
 

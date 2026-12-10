@@ -28,7 +28,7 @@ def normalized(condition):
 
 async def benchmark(burst):
     rows = examples()
-    compiler = configured_compiler(use_cache=False)
+    compiler = configured_compiler(use_cache=False, use_local=False)
     loop = asyncio.get_running_loop()
 
     async def measure(row):
