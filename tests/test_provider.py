@@ -82,7 +82,8 @@ def test_sdk_retry_single_flight_and_partial_ruleset():
 
 
 @pytest.mark.parametrize(
-    "gemini_result", ["gemini_only", "success", 400, 429, "bad_ast", "timeout"]
+    "gemini_result",
+    ["gemini_only", "success", "slow_success", 400, 429, "bad_ast", "timeout"],
 )
 def test_gemini_preference_and_anthropic_failover(gemini_result):
     async def run():
@@ -102,6 +103,8 @@ def test_gemini_preference_and_anthropic_failover(gemini_result):
                 return httpx.Response(
                     gemini_result, json={"error": {"message": "fixture"}}
                 )
+            if gemini_result == "slow_success":
+                await asyncio.sleep(2.1)
             if gemini_result == "timeout":
                 await asyncio.sleep(60)
                 pytest.fail("Gemini must be cancelled before the compiler deadline")
@@ -166,7 +169,7 @@ def test_gemini_preference_and_anthropic_failover(gemini_result):
             assert result.then.decision == "DECLINE" and result.then.freeze
             assert calls == (
                 ["gemini"]
-                if gemini_result in ("success", "gemini_only")
+                if gemini_result in ("success", "gemini_only", "slow_success")
                 else ["gemini", "anthropic"]
             )
             assert await compiler.compile_text(RULE, deadline) is result

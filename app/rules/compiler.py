@@ -223,7 +223,9 @@ class Compiler:
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0 or (attempt and remaining < 1.0):
                 break
-            first_budget = 2.0 if cross_provider else 2.6
+            # The live Gemini endpoint sometimes completes just after two seconds.
+            # Reserve at least a second of the four-second budget for fallback.
+            first_budget = 2.7 if cross_provider else 2.6
             budget = min(first_budget if not attempt else 3.0, remaining)
             try:
                 async with asyncio.timeout(budget):
