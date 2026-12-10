@@ -97,6 +97,7 @@ def night_watch(upstream, log_path):
     env = {
         **os.environ,
         "ANTHROPIC_API_KEY": "local-fixture-key",
+        "GEMINI_API_KEY": "",
         "ANTHROPIC_BASE_URL": upstream,
         "COMPILER_FORCE_FAIL": "0",
         "COMBINE_STRATEGY": "severity",

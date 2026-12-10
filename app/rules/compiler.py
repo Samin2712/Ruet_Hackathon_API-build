@@ -7,6 +7,8 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from hashlib import sha256
 
+import httpx
+
 from app.rules.ast import Outcome, Rule, RuleSet, validate_condition
 from app.rules.features import FEATURES
 from app.rules.outcome import QUOTED, parse_outcome
@@ -16,6 +18,8 @@ from app.types import jtype
 LOG = logging.getLogger(__name__)
 COMPILE_BUDGET = 4.0
 COMPILE_CACHE_SIZE = 4096
+GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/"
+DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?![\w.])")
 
 
@@ -94,8 +98,10 @@ def _key(text):
 
 
 class Compiler:
-    def __init__(self, *, client=None, use_cache=True, force_fail=False):
+    def __init__(self, *, client=None, gemini=None, use_cache=True, force_fail=False):
         self.client = client
+        self.gemini = gemini
+        self.gemini_model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
         self.model = os.getenv("COMPILER_MODEL", "claude-opus-5-5")
         self.retry_model = os.getenv("COMPILER_RETRY_MODEL", "claude-sonnet-5-5")
         self.limit = asyncio.Semaphore(
@@ -177,8 +183,19 @@ class Compiler:
             del self.inflight[key]
 
     async def _translate(self, text, deadline):
-        if self.client is None:
+        attempts = []
+        if self.gemini is not None:
+            attempts.append(("gemini", self.gemini_model))
+        if self.client is not None:
+            attempts.append(("anthropic", self.model))
+        if not attempts:
             return None
+        cross_provider = len(attempts) == 2
+        if not cross_provider:
+            provider, model = attempts[0]
+            attempts.append(
+                (provider, self.retry_model if provider == "anthropic" else model)
+            )
         try:
             then, stop = parse_outcome(text)
         except ValueError:
@@ -187,36 +204,32 @@ class Compiler:
 
         message = text
         candidate = None
-        for attempt, model in enumerate((self.model, self.retry_model)):
+        for attempt, (provider, model) in enumerate(attempts):
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0 or (attempt and remaining < 1.0):
                 break
-            budget = min(2.6 if not attempt else 3.0, remaining)
+            first_budget = 2.0 if cross_provider else 2.6
+            budget = min(first_budget if not attempt else 3.0, remaining)
             try:
                 async with asyncio.timeout(budget):
                     async with self.limit:
-                        reply = await self.client.with_options(
-                            timeout=budget, max_retries=0
-                        ).messages.create(
-                            model=model,
-                            max_tokens=2000,
-                            output_config={"effort": "low"},
-                            system=self.prompt,
-                            messages=[{"role": "user", "content": message}],
-                        )
-                output = "".join(
-                    block.text for block in reply.content if block.type == "text"
-                )
+                        output = await self._generate(provider, model, message, budget)
                 payload = json.loads(output[output.index("{") : output.rindex("}") + 1])
                 when = validate_condition(payload["when"], allow_unknown=bool(attempt))
                 candidate = CompiledText(when, then, stop)
                 issue = crosscheck(text, when)
                 if issue is None:
+                    LOG.info(
+                        "rule_translate_ok provider=%s attempt=%d",
+                        provider,
+                        attempt + 1,
+                    )
                     return candidate
                 message = f"{text}\n\nRetry the exact translation. Validation: {issue}."
             except Exception as exc:
                 LOG.warning(
-                    "rule_translate_failed attempt=%d kind=%s",
+                    "rule_translate_failed provider=%s attempt=%d kind=%s",
+                    provider,
                     attempt + 1,
                     type(exc).__name__,
                 )
@@ -225,6 +238,36 @@ class Compiler:
             LOG.warning("CROSSCHECK_FAIL after compilation retry")
         return candidate
 
+    async def _generate(self, provider, model, message, budget):
+        if provider == "gemini":
+            response = await self.gemini.post(
+                f"models/{model}:generateContent",
+                json={
+                    "systemInstruction": {"parts": [{"text": self.prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": message}]}],
+                    "generationConfig": {
+                        "responseMimeType": "application/json",
+                        "maxOutputTokens": 2000,
+                    },
+                },
+                timeout=budget,
+            )
+            response.raise_for_status()
+            parts = response.json()["candidates"][0]["content"]["parts"]
+            return "".join(
+                part.get("text", "") for part in parts if not part.get("thought")
+            )
+        reply = await self.client.with_options(
+            timeout=budget, max_retries=0
+        ).messages.create(
+            model=model,
+            max_tokens=2000,
+            output_config={"effort": "low"},
+            system=self.prompt,
+            messages=[{"role": "user", "content": message}],
+        )
+        return "".join(block.text for block in reply.content if block.type == "text")
+
     async def close(self):
         tasks = list(self.inflight.values())
         for task in tasks:
@@ -232,16 +275,26 @@ class Compiler:
         await asyncio.gather(*tasks, return_exceptions=True)
         if self.client is not None:
             await self.client.close()
+        if self.gemini is not None:
+            await self.gemini.aclose()
 
 
 def configured_compiler(*, use_cache=True):
     client = None
-    if os.getenv("ANTHROPIC_API_KEY"):
+    anthropic_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    if anthropic_key:
         from anthropic import AsyncAnthropic
 
-        client = AsyncAnthropic(max_retries=0)
+        client = AsyncAnthropic(api_key=anthropic_key, max_retries=0)
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini = None
+    if gemini_key:
+        gemini = httpx.AsyncClient(
+            base_url=GEMINI_API, headers={"x-goog-api-key": gemini_key}
+        )
     return Compiler(
         client=client,
+        gemini=gemini,
         use_cache=use_cache,
         force_fail=os.getenv("COMPILER_FORCE_FAIL") == "1",
     )

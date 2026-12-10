@@ -70,6 +70,7 @@ If behind schedule, cut in this order (lowest marks per minute first): the load 
 | D-13 | Uptime end date | Stay up, unchanged, until **14 Dec 22:00**. Source: `Byte-City-Rulebook.pdf` §3.1 (in the repo), which is stricter than PS §4/§12 (12 Dec). Staying up longer is harmless | Rulebook §3.1 |
 | D-14 | When does a later arrival start the local gap clock? | When the server has validated the whole later event. An incomplete or invalid request cannot give up a sequence. | PS §8.4, D-2 |
 | D-15 | How is an unrecognized outcome handled? | Reject that rule as a compile failure. The model emits only a condition, so the outcome always comes from the official outcome phrases. | AGENTS.md compiler scope, RL §1.7 |
+| D-16 | Which provider is used when both keys are available? | Try Gemini first, then Anthropic on a provider error, timeout, or rejected condition. Use the configured provider alone when only one key exists. Both attempts share the four-second deadline. | Team requested both provider keys, RL §1.8 |
 
 Codex: if you hit a new ambiguity, pick the reading most consistent with the PDFs, add a row here, and keep going. Do not block.
 

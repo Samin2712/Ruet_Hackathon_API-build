@@ -118,8 +118,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--burst", type=int, default=12)
     args = parser.parse_args()
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        parser.error("ANTHROPIC_API_KEY is required for the uncached benchmark")
+    if not any(
+        os.getenv(key, "").strip() for key in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY")
+    ):
+        parser.error(
+            "GEMINI_API_KEY or ANTHROPIC_API_KEY is required for the uncached benchmark"
+        )
     if args.burst < 1:
         parser.error("--burst must be positive")
     raise SystemExit(asyncio.run(benchmark(args.burst)))

@@ -16,7 +16,7 @@ python -m pip install -r requirements-dev.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --timeout-keep-alive 30
 ```
 
-Set `ANTHROPIC_API_KEY` in the environment before starting Uvicorn to compile rule texts that are outside the bundled cache. See [.env.example](.env.example) for optional settings. Night 0 and the bundled scenarios run offline.
+Set `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or both in the environment before starting Uvicorn. The compiler tries Gemini first when both keys are configured and falls back to Anthropic on a failed translation within the same four-second budget. Night 0 and the bundled scenarios run offline. See [.env.example](.env.example) for model settings.
 
 ## API
 
@@ -30,7 +30,7 @@ The [problem statement](problem_set/Night_Watch_Problem_Statement.pdf) defines t
 ## Architecture
 
 - FastAPI validates the raw request before looking for an existing sequence. The service buffers out-of-order events, expires gaps on the configured timer, and replays the stored response bytes for identical deliveries.
-- The condition compiler sends rule text to the Anthropic API. It parses decision, reason, freeze, and stop locally, validates the returned AST, and caches successful compilations by rule text. Event payloads and memo values never go to the model.
+- The condition compiler sends rule text to the configured provider. It parses decision, reason, freeze, and stop locally, validates the returned AST, and caches successful compilations by rule text. Event payloads and memo values never go to the model.
 - The decision engine evaluates the active rules in sequence order and applies funds checks, hold capacity, freezes, credits, internal transfers, and analyst verdicts. It collects the facts read by every enabled rule.
 - Run one Uvicorn worker and one service instance. A process restart clears session state.
 
@@ -47,19 +47,19 @@ python tools/judge_check.py --base-url http://127.0.0.1:8000
 
 The replay compares status, graded fields, facts, and fixture-marked duplicate response bytes. The load tool runs ten active sessions with one 30-request rush at a time. The `--parallel-rushes` option increases wave overlap.
 
-The independent judge tool calls the two public HTTP endpoints and can target any running build. Add `--waves 20` for more shuffled rushes or `--live-compiler` to check an uncached rule on a server configured with an Anthropic key. Pytest also exercises the SDK over localhost HTTP with a simulated provider.
+The independent judge tool calls the two public HTTP endpoints and can target any running build. Add `--waves 20` for more shuffled rushes or `--live-compiler` to check an uncached rule on a server configured with either provider key. Pytest also exercises provider failure and retries with simulated responses.
 
-With an Anthropic key configured, `python tools/golden.py --burst 12` benchmarks uncached translation accuracy and latency. It reports prompt-excluded paraphrases separately.
+With either provider key configured, `python tools/golden.py --burst 12` benchmarks uncached translation accuracy and latency. It reports prompt-excluded paraphrases separately.
 
 ## Render deployment
 
-Use [render.yaml](render.yaml) and the [Dockerfile](Dockerfile) for the Git-backed deployment. The target is **My Workspace → RUET_AI_HACKATHON → Production**. The Blueprint specifies one Free instance in Singapore, `/health` checks, and auto-deploy disabled. Configure `ANTHROPIC_API_KEY` as a Render secret. A Free instance spins down after idle time, so an always-on contest run requires an active service throughout evaluation.
+Use [render.yaml](render.yaml) and the [Dockerfile](Dockerfile) for the Git-backed deployment. The target is **My Workspace → RUET_AI_HACKATHON → Production**. The Blueprint specifies one Free instance in Singapore, `/health` checks, and auto-deploy disabled. Add `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` as secrets on the service's Environment page. Either credential is sufficient. A Free instance spins down after idle time, so an always-on contest run requires an active service throughout evaluation.
 
 After Render reports the intended commit live, verify `GET /health`, replay all fixtures against the public HTTPS base URL, and run the load tool against the same URL. Record the deployed commit for submission. Keep the submitted deployment unchanged through **14 December 2026 at 22:00 Bangladesh time**. See the [deployment plan](docs/mission1/DEPLOY.md).
 
 ## Stack and credits
 
 - [Python](https://www.python.org/), [FastAPI](https://fastapi.tiangolo.com/), and [Uvicorn](https://www.uvicorn.org/) serve the API.
-- The [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python) compiles rule conditions with Claude Opus 5.5 and a Claude Sonnet 5.5 retry. The model IDs are configurable.
+- The [Gemini API](https://ai.google.dev/gemini-api/docs) and the [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python) compile rule conditions. Defaults are Gemini 3.1 Flash-Lite and Claude Opus 5.5. The Anthropic-only setup retries with Claude Sonnet 5.5.
 - [HTTPX](https://www.python-httpx.org/) and [pytest](https://docs.pytest.org/) power replay and tests.
 - Claude Code helped create the mission plan. OpenAI Codex implemented and tested the service. The Byte City organizers supplied the specification and Night 0 practice fixture.
