@@ -6,7 +6,7 @@ projects:
           - type: web
             name: night-watch
             runtime: docker
-            plan: "0.5c-512mb"
+            plan: free
             region: singapore
             numInstances: 1
             healthCheckPath: /health

@@ -62,7 +62,7 @@ If behind schedule, cut in this order (lowest marks per minute first): the load 
 | D-5 | A rule fails to compile? | Retry once; then drop only that rule and ACK. 422 only if every enabled rule failed | ACK is always expected; 422 is "never the expected answer" [high] |
 | D-6 | Validation order | All 400 checks (JSON → envelope → type → fields → session → account), then 409 checks | each invalid test event has exactly one problem; a 400 takes no turn [high] |
 | D-7 | When does a RULES_UPDATE take effect? | Compile starts at arrival; the ruleset applies when its seq is processed | RL §1 "latest RULES_UPDATE before it" [high] |
-| D-8 | Which host? | Render, My Workspace → RUET_AI_HACKATHON, one paid `0.5c-512mb` web instance in Singapore with auto-deploy off | Team selected Render, DEPLOY.md §2 requires an always-on instance |
+| D-8 | Which host? | Render, My Workspace → RUET_AI_HACKATHON → Production, one Free web instance in Singapore with auto-deploy off | The team selected Free after Render required payment information for paid compute. Free instances can spin down, so continuous availability is unverified. |
 | D-9 | A non-string `type`? | UNKNOWN_TYPE (null/absent → MISSING_FIELD) | the safest reading |
 | D-10 | received_at < ts? | Treat as INVALID_FIELD (the spec says it is "never earlier than ts") | low stakes |
 | D-11 | Participant Guidelines PDF (referenced by PS) | **OPEN**: it is not in the repo. Ask the team lead; it may add submission rules | validator note |

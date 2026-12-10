@@ -53,7 +53,7 @@ With an Anthropic key configured, `python tools/golden.py --burst 12` benchmarks
 
 ## Render deployment
 
-Use [render.yaml](render.yaml) and the [Dockerfile](Dockerfile) for the Git-backed deployment. The target is **My Workspace → RUET_AI_HACKATHON**. Connect the pushed build in the existing project environment and ensure the service is assigned there when reviewing the Render plan. The Blueprint specifies a paid `0.5c-512mb` instance in Singapore, one replica, `/health` checks, and auto-deploy disabled. Configure `ANTHROPIC_API_KEY` as a Render secret.
+Use [render.yaml](render.yaml) and the [Dockerfile](Dockerfile) for the Git-backed deployment. The target is **My Workspace → RUET_AI_HACKATHON → Production**. The Blueprint specifies one Free instance in Singapore, `/health` checks, and auto-deploy disabled. Configure `ANTHROPIC_API_KEY` as a Render secret. A Free instance spins down after idle time, so an always-on contest run requires an active service throughout evaluation.
 
 After Render reports the intended commit live, verify `GET /health`, replay all fixtures against the public HTTPS base URL, and run the load tool against the same URL. Record the deployed commit for submission. Keep the submitted deployment unchanged through **14 December 2026 at 22:00 Bangladesh time**. See the [deployment plan](docs/mission1/DEPLOY.md).
 
