@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: night-watch
+    runtime: docker
+    plan: "0.5c-512mb"
+    region: singapore
+    numInstances: 1
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false

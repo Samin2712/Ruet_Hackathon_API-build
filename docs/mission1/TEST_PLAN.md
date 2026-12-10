@@ -33,7 +33,7 @@ Write each one by hand in the Night_0 format, with expected bodies **computed by
 | s07_verdicts.json | INTERNAL transfer HOLD → LEGIT credits the receiver; another HOLD → FRAUD releases; a repeated verdict does nothing; a verdict on an APPROVE does nothing to money; a FRAUD verdict on a DECLINED transfer still sets `counterparty.confirmed_fraud` true for the next transfer to that payee (and false for other payees); a verdict on a given-up seq does nothing |
 | s08_features.json | one transfer per feature family with exact facts: boundary at exactly t−W (counts) and t−W−1 s (doesn't); include-current features; key-missing → null (card feature on a TRANSFER); last_memo where the latest has a null memo → null; declined events counted in out_count |
 | s09_operators.json | rules exercising neq/not_in on missing facts (false), `not` around them (true), "the number 1" vs boolean, contains_any with Bangla + uppercase + empty-string element, an empty `any` / `all`, is_missing, an UNKNOWN fact (reads missing, absent from facts) |
-| s10_compile_fail.json | (run with env `COMPILER_FORCE_FAIL=1`) SESSION_START → 422, events get `default`; duplicate SESSION_START → 422 again; RULES_UPDATE failing → 422 with the previous ruleset kept |
+| s10_compile_fail.json | A deliberately untranslatable rule exercises SESSION_START → 422, events get `default`; duplicate SESSION_START → 422 again; RULES_UPDATE failing → 422 with the previous ruleset kept |
 | s11_isolation.json | two sessions with the same account ids and the same seqs interleaved concurrently; no cross-talk |
 | s12_multi_match.json | two matching rules (HOLD then DECLINE with freeze, no stop) → documents our combine strategy D-1; a stop APPROVE rule before a DECLINE rule → APPROVE |
 | s13_default_hold.json | default decision HOLD → no rule matches → HOLD with `[default.reason]`; capacity applies; no freeze ever from the default |
@@ -55,10 +55,16 @@ Write each one by hand in the Night_0 format, with expected bodies **computed by
 - Run it 2× to check determinism. Any text that flips between runs gets added to the pre-seeded cache with the verified AST.
 
 ## 5. Load / latency
-- `tools/load.py`: 10 concurrent nights × 40 events, each with one rush of 30, against the deployed URL. Check that no response is > 3 s (excluding intentional gaps), there are no 5xx, and balances are still exact.
+- `tools/load.py`: 10 concurrent nights × 40 events, each with one rush of 30, against the deployed URL. By default one rush runs at a time, matching the contest wave size. Set `--parallel-rushes` to stress overlapping waves. Check that no response is > 3 s (excluding intentional gaps), there are no 5xx, and balances are still exact.
 
 ## 6. Deployed smoke test (P7, before the form, and again after submission without redeploying)
 1. `curl https://<base>/health` → 200 `{"status":"ok"}`.
-2. `replay.py --base-url https://<base> problem_set/Night_Watch_Night_0.json tests/scenarios/*.json` → all PASS (except s10, which needs the env flag).
+2. `replay.py --base-url https://<base> problem_set/Night_Watch_Night_0.json tests/scenarios/*.json` → all PASS.
 3. Check the logs for CROSSCHECK_FAIL and exceptions.
 4. Set up an external uptime monitor that pings /health every 5 min until 14 Dec 22:00.
+
+## 7. Independent validation
+
+- Run `python tools/judge_check.py --base-url <base>` against a fresh server. The judge checks independent expected balances, byte-identical duplicates, gap timing, strict types, cross-midnight settlement, and shuffled two-session waves through HTTP. Increase `--waves` to repeat the shuffled waves.
+- Run `python -m pytest -q tests/test_provider_http.py` to exercise the real SDK against a local HTTP simulation. The test covers a 429 retry, a 503, a timeout, rule retention, and continued operation in a second session during compilation.
+- The judge's optional `--live-compiler` probe and the golden benchmark require a server configured with an Anthropic key and a live provider connection, respectively.
